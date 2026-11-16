@@ -50,6 +50,7 @@ export async function duplicateCampaign({
   // Every setting on the row carries over. The links are recreated rather than
   // spread, since they are rows of their own.
   const { trackedLinks, ...settings } = source;
+  const duplicateBaseTime = Date.now();
 
   return prisma.automation.create({
     data: {
@@ -65,11 +66,15 @@ export async function duplicateCampaign({
       isActive: false,
       reportShareSlug: generateReportShareSlug(),
       trackedLinks: {
-        create: trackedLinks.map((link) => ({
+        // Custom (motheroohq): link position is creation order, so keep the
+        // copies in the source's order with distinct timestamps (a nested
+        // create can otherwise give them all the same createdAt).
+        create: trackedLinks.map((link, index) => ({
           workspaceId: source.workspaceId,
           slug: generateTrackedLinkSlug(),
           label: link.label,
           destinationUrl: link.destinationUrl,
+          createdAt: new Date(duplicateBaseTime + index),
         })),
       },
     },
