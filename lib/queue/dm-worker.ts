@@ -60,7 +60,18 @@ const NON_TEMPLATE_REJECTIONS = [
   /outside of allowed window/i,
   /invalid for a private reply/i,
   /requested user cannot be found/i,
+  // Custom (motheroohq): the comment's single private reply is already used.
+  /already has a reply/i,
 ];
+
+// Custom (motheroohq): Meta's "The comment you are trying to reply to, already
+// has a reply" (IGApiException, subcode 2534023): another tool or a person
+// already sent this comment its one allowed private reply.
+function isAlreadyRepliedRejection(error: unknown): boolean {
+  if (error instanceof MetaApiError && error.subcode === 2534023) return true;
+  const message = error instanceof Error ? error.message : "";
+  return /already has a reply/i.test(message);
+}
 
 function isTemplateRejection(error: unknown): boolean {
   if (error instanceof TokenExpiredError || error instanceof RateLimitError) {
@@ -357,8 +368,11 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
       });
     }
 
-    // Public reply leg — decoupled from the DM and posted first so a DM failure
-    // (e.g. a non-follower whose messaging is restricted) never suppresses it.
+    // Public reply leg. Custom (motheroohq): posted only AFTER the DM has been
+    // delivered (this run or an earlier one), never before or on its own. Upstream
+    // posted it first so it went out even when the DM failed; that also put a
+    // second, unwanted public reply on comments another tool had already
+    // answered. One public reply per delivered DM, at most.
     // Idempotent across retries via publicReplySentAt.
     const replyPool =
       automation.publicReplyMessages.length > 0
@@ -366,6 +380,7 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
         : automation.publicReplyMessage
           ? [automation.publicReplyMessage]
           : [];
+    const postPublicReply = async (): Promise<void> => {
     if (
       automation.publicReplyEnabled &&
       replyPool.length > 0 &&
@@ -400,10 +415,14 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
           .catch(() => {});
       }
     }
+    };
 
-    // DM already sent on an earlier pass; the public reply retry above was all
-    // this run needed. Don't re-send the DM.
-    if (!needsDm) continue;
+    // DM already sent on an earlier pass; only the public reply may still be
+    // owed (e.g. it hit a rate limit). Don't re-send the DM.
+    if (!needsDm) {
+      await postPublicReply();
+      continue;
+    }
 
     // Meta allows exactly ONE private reply per comment, ever — across every
     // campaign. When several campaigns match the same comment (duplicated
@@ -663,6 +682,27 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
         usage.periodStart
       );
 
+      // Custom (motheroohq): the comment already has a private reply (another
+      // tool such as ManyChat, or a manual one). Nothing to send and nothing to
+      // retry: record it as skipped, not failed, and post no public reply.
+      if (isAlreadyRepliedRejection(error)) {
+        await prisma.dmLog.update({
+          where: {
+            automationId_commentId: {
+              automationId: automation.id,
+              commentId,
+            },
+          },
+          data: {
+            status: "SKIPPED_DEDUP",
+            attempts: job.attemptsMade + 1,
+            errorMessage:
+              "Comment already had a private reply (e.g. from another tool); skipped",
+          },
+        });
+        continue;
+      }
+
       await prisma.dmLog.update({
         where: {
           automationId_commentId: {
@@ -678,6 +718,10 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
       });
       throw error;
     }
+
+    // Custom (motheroohq): the DM was delivered, so now (and only now) post the
+    // campaign's public reply, if it has one.
+    await postPublicReply();
   }
 }
 
