@@ -1768,7 +1768,11 @@ it("retains the public reply claim if sending succeeded but its log write failed
   const { sendCommentReply } = await import("@/lib/meta/client");
   vi.mocked(sendCommentReply).mockResolvedValue({ id: "public-reply" });
   mockPrisma.automation.findMany.mockResolvedValue([{ ...mockAutomation, publicReplyEnabled: true, publicReplyMessages: ["Sent!"] }]);
-  mockPrisma.dmLog.update.mockRejectedValueOnce(new Error("Lost database connection after public send"));
+  mockPrisma.dmLog.update.mockImplementation(async (args: { data?: Record<string, unknown> }) => {
+    if (args.data && "publicReplySentAt" in args.data && args.data.publicReplySentAt)
+      throw new Error("Lost database connection after public send");
+    return {};
+  });
   const process = getProcessor();
   await process(createMockJob());
   expect(mockPrisma.dmLog.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ publicReplyDeliveryUnconfirmed: true }) }));
@@ -1776,4 +1780,84 @@ it("retains the public reply claim if sending succeeded but its log write failed
   await process({ ...createMockJob(), id: "next-poll" });
   expect(sendCommentReply).toHaveBeenCalledTimes(1);
   expect(mockSendPrivateReply).toHaveBeenCalledTimes(1);
+});
+
+// Custom (motheroohq): the public reply follows the DM, never precedes it.
+describe("DM Worker — public reply only after a delivered DM", () => {
+  const withPublicReply = {
+    ...mockAutomation,
+    publicReplyEnabled: true,
+    publicReplyMessages: ["Sent you a DM!"],
+  };
+
+  beforeEach(() => {
+    mockPrisma.automation.findMany.mockResolvedValue([withPublicReply]);
+  });
+
+  it("posts the public reply after the DM is delivered", async () => {
+    const { sendCommentReply } = await import("@/lib/meta/client");
+    vi.mocked(sendCommentReply).mockResolvedValue({ id: "public-reply" });
+
+    await getProcessor()(createMockJob());
+
+    expect(mockSendPrivateReply).toHaveBeenCalledTimes(1);
+    expect(sendCommentReply).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sendCommentReply).mock.invocationCallOrder[0]).toBeGreaterThan(
+      mockSendPrivateReply.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("posts no public reply when the DM fails", async () => {
+    const { sendCommentReply } = await import("@/lib/meta/client");
+    mockSendPrivateReply.mockRejectedValue(
+      new MetaApiError(100, undefined, undefined, "Some other rejection")
+    );
+
+    await expect(getProcessor()(createMockJob())).rejects.toThrow();
+
+    expect(sendCommentReply).not.toHaveBeenCalled();
+  });
+
+  it("skips a comment that already has a private reply: no public reply, no retry, slots freed", async () => {
+    const { sendCommentReply } = await import("@/lib/meta/client");
+    // As Meta actually reports it: code -1, subcode 2534023.
+    mockSendPrivateReply.mockRejectedValue(
+      new MetaApiError(
+        -1,
+        2534023,
+        undefined,
+        "The comment you are trying to reply to, already has a reply."
+      )
+    );
+
+    await expect(getProcessor()(createMockJob())).resolves.toBeUndefined();
+
+    expect(sendCommentReply).not.toHaveBeenCalled();
+    expect(mockPrisma.dmLog.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "SKIPPED_DEDUP" }),
+      })
+    );
+    expect(mockPrisma.dmLog.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "FAILED" }),
+      })
+    );
+    expect(mockReleaseDMSlot).toHaveBeenCalledWith("ig_456");
+    expect(mockReleaseWorkspaceDMReservation).toHaveBeenCalledWith(
+      "workspace_123",
+      usagePeriodStart
+    );
+  });
+
+  it("posts the owed public reply when the DM went out on an earlier run", async () => {
+    const { sendCommentReply } = await import("@/lib/meta/client");
+    vi.mocked(sendCommentReply).mockResolvedValue({ id: "public-reply" });
+    mockPrisma.dmLog.findUnique.mockResolvedValue({ status: "SENT", publicReplySentAt: null });
+
+    await getProcessor()(createMockJob());
+
+    expect(mockSendPrivateReply).not.toHaveBeenCalled();
+    expect(sendCommentReply).toHaveBeenCalledTimes(1);
+  });
 });

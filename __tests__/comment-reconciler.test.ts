@@ -90,6 +90,7 @@ describe("comment polling does not recreate unsafe sends", () => {
         matchAnyWord: false,
         keywords: ["AI"],
         publicReplyEnabled: true,
+        createdAt: new Date("2020-01-01T00:00:00.000Z"),
         instagramAccount: {
           id: "connection",
           instagramId: "owner",
@@ -135,4 +136,58 @@ describe("comment polling does not recreate unsafe sends", () => {
         expect(data.commentId).toBe("new");
     },
   );
+});
+
+// Custom (motheroohq): a new campaign must not sweep comments left before it
+// existed — those may already have been answered privately by another tool,
+// which the owner-reply check cannot see.
+describe("comment polling starts at the campaign's creation", () => {
+  const campaign = (createdAt: Date) => ({
+    id: "campaign",
+    name: "Campaign",
+    workspaceId: "workspace",
+    postId: POST,
+    matchAnyWord: false,
+    keywords: ["AI"],
+    publicReplyEnabled: true,
+    createdAt,
+    instagramAccount: {
+      id: "connection",
+      instagramId: "owner",
+      provider: "META",
+      accessToken: "test",
+    },
+  });
+
+  beforeEach(() => {
+    queueAdd.mockReset();
+    readComments.mockReset().mockResolvedValue([]);
+    mockPrisma.operationalEvent.create.mockResolvedValue({});
+    mockPrisma.$queryRaw.mockResolvedValue([]);
+    mockPrisma.dmLog.findMany.mockResolvedValue([]);
+  });
+
+  it("reads comments only from when a new campaign was created", async () => {
+    const createdAt = new Date(Date.now() - 60 * 60 * 1000);
+    mockPrisma.automation.findMany.mockResolvedValue([campaign(createdAt)]);
+
+    await reconcileComments();
+
+    expect(readComments).toHaveBeenCalledWith(
+      expect.objectContaining({ sinceMs: createdAt.getTime() })
+    );
+  });
+
+  it("keeps the normal lookback for a campaign older than it", async () => {
+    const before = Date.now();
+    mockPrisma.automation.findMany.mockResolvedValue([
+      campaign(new Date("2020-01-01T00:00:00.000Z")),
+    ]);
+
+    await reconcileComments();
+
+    const { sinceMs } = readComments.mock.calls[0][0];
+    expect(sinceMs).toBeGreaterThan(new Date("2020-01-02").getTime());
+    expect(sinceMs).toBeLessThanOrEqual(before);
+  });
 });

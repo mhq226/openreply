@@ -80,6 +80,7 @@ export async function reconcileComments(): Promise<void> {
       wholeWordMatch: true,
       publicReplyEnabled: true,
       workspaceId: true,
+      createdAt: true,
       instagramAccount: {
         select: {
           id: true,
@@ -130,6 +131,7 @@ async function sweepCampaign({
     keywords: string[];
     wholeWordMatch: boolean;
     publicReplyEnabled: boolean;
+    createdAt: Date;
     instagramAccount: {
       id: string;
       instagramId: string;
@@ -191,13 +193,19 @@ async function sweepCampaign({
 
   const queue = getDMQueue();
 
+  // Custom (motheroohq): never sweep comments left before this campaign
+  // existed. Upstream looked back the full window on a brand-new campaign, so
+  // creating one re-processed older comments that other tools (e.g. ManyChat)
+  // had already answered privately, which the owner-reply check cannot see.
+  const campaignSinceMs = Math.max(sinceMs, automation.createdAt.getTime());
+
   for (const mediaId of mediaIds) {
     let comments: InstagramComment[];
     try {
       comments = await getRecentMediaComments({
         context: accessToken,
         mediaId: mediaId,
-        sinceMs: sinceMs,
+        sinceMs: campaignSinceMs,
       });
     } catch (error) {
       stat.errors.push(`Comments ${mediaId}: ${errMessage(error)}`);
