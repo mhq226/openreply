@@ -56,6 +56,13 @@ const createAutomationSchema = z
       .max(10)
       .optional()
       .default([]),
+    // Custom (motheroohq): public reply used only when the DM fails.
+    dmFailedReplyEnabled: z.boolean().optional().default(false),
+    dmFailedReplyMessages: z
+      .array(z.string().max(1000))
+      .max(10)
+      .optional()
+      .default([]),
     // Empty string means "no tracked link"; a URL sets one.
     trackedDestinationUrl: z
       .union([z.string().url(), z.literal("")])
@@ -121,6 +128,9 @@ const updateAutomationSchema = z.object({
   publicReplyEnabled: z.boolean().optional(),
   publicReplyMessage: z.string().max(1000).optional().nullable(),
   publicReplyMessages: z.array(z.string().max(1000)).max(10).optional(),
+  // Custom (motheroohq): public reply used only when the DM fails.
+  dmFailedReplyEnabled: z.boolean().optional(),
+  dmFailedReplyMessages: z.array(z.string().max(1000)).max(10).optional(),
   isActive: z.boolean().optional(),
   wholeWordMatch: z.boolean().optional(),
   reportShareEnabled: z.boolean().optional(),
@@ -429,6 +439,11 @@ export async function POST(request: NextRequest) {
       publicReplyMessage: parsed.data.publicReplyEnabled
         ? publicReplyList[0] ?? parsed.data.publicReplyMessage ?? null
         : null,
+      // Custom (motheroohq): DM-failed reply.
+      dmFailedReplyEnabled: parsed.data.dmFailedReplyEnabled,
+      dmFailedReplyMessages: parsed.data.dmFailedReplyEnabled
+        ? parsed.data.dmFailedReplyMessages.map((m) => m.trim()).filter(Boolean)
+        : [],
       isActive: parsed.data.isActive,
       wholeWordMatch: parsed.data.wholeWordMatch,
       workspaceId,
@@ -557,6 +572,15 @@ export async function PATCH(request: NextRequest) {
   if (automationData.publicReplyEnabled === false) {
     automationData.publicReplyMessages = [];
     automationData.publicReplyMessage = null;
+  }
+  // Custom (motheroohq): trim the DM-failed replies; clear them when disabled.
+  if (automationData.dmFailedReplyMessages !== undefined) {
+    automationData.dmFailedReplyMessages = automationData.dmFailedReplyMessages
+      .map((m) => m.trim())
+      .filter(Boolean);
+  }
+  if (automationData.dmFailedReplyEnabled === false) {
+    automationData.dmFailedReplyMessages = [];
   }
 
   // One transaction, so a save never lands half applied. Updating the campaign

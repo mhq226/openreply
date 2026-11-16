@@ -191,3 +191,51 @@ describe("comment polling starts at the campaign's creation", () => {
     expect(sinceMs).toBeLessThanOrEqual(before);
   });
 });
+
+// Custom (motheroohq): comments that already got their one public reply, or
+// were skipped because another tool had replied, are never re-queued.
+describe("comment polling never re-queues a comment that is done", () => {
+  beforeEach(() => {
+    queueAdd.mockReset();
+    mockPrisma.operationalEvent.create.mockResolvedValue({});
+    mockPrisma.$queryRaw.mockResolvedValue([]);
+    mockPrisma.automation.findMany.mockResolvedValue([
+      {
+        id: "campaign",
+        name: "Campaign",
+        workspaceId: "workspace",
+        postId: POST,
+        matchAnyWord: false,
+        keywords: ["AI"],
+        publicReplyEnabled: true,
+        createdAt: new Date("2020-01-01T00:00:00.000Z"),
+        instagramAccount: {
+          id: "connection",
+          instagramId: "owner",
+          provider: "META",
+          accessToken: "test",
+        },
+      },
+    ]);
+    readComments.mockReset().mockResolvedValue([
+      { id: "done", text: "AI", from: { id: "reader" }, timestamp: new Date().toISOString() },
+      { id: "new", text: "AI", from: { id: "another-reader" }, timestamp: new Date().toISOString() },
+    ]);
+  });
+
+  it.each([
+    // The "couldn't DM you" reply went out after a refused DM.
+    { status: "FAILED", attempts: 1, dmDeliveryUnconfirmed: false, publicReplySentAt: new Date() },
+    // Another tool had already replied privately.
+    { status: "SKIPPED_DEDUP", attempts: 1, dmDeliveryUnconfirmed: false, publicReplySentAt: null },
+  ])("leaves it alone: %j", async (state) => {
+    mockPrisma.dmLog.findMany.mockResolvedValue([
+      { commentId: "done", errorMessage: null, publicReplyDeliveryUnconfirmed: false, ...state },
+    ]);
+
+    await reconcileComments();
+
+    expect(queueAdd).toHaveBeenCalledTimes(1);
+    expect(queueAdd.mock.calls[0][1].commentId).toBe("new");
+  });
+});

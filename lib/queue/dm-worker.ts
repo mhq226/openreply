@@ -133,6 +133,21 @@ function isAlreadyRepliedRejection(error: unknown): boolean {
   return /already has a reply/i.test(message);
 }
 
+// Custom (motheroohq): Meta refused this DM for the recipient (e.g. their
+// message settings), as opposed to a temporary or account-level problem.
+// Only these trigger the "couldn't DM you" public reply. Excluded: expired
+// token, rate limits, Meta's transient/server errors, non-Meta errors, and an
+// already-replied comment (handled separately, never replied to).
+const TRANSIENT_META_CODES = new Set([-2, 1, 2, 4, 17, 32, 613]);
+function isRecipientRefusal(error: unknown): boolean {
+  if (!(error instanceof MetaApiError)) return false;
+  if (error instanceof TokenExpiredError || error instanceof RateLimitError) {
+    return false;
+  }
+  if (isAlreadyRepliedRejection(error)) return false;
+  return !TRANSIENT_META_CODES.has(error.code);
+}
+
 function isTemplateRejection(error: unknown): boolean {
   if (
     error instanceof TokenExpiredError ||
@@ -513,6 +528,56 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
     }
     };
 
+    // Custom (motheroohq): the "couldn't DM you" public reply, posted only when
+    // Meta refused the DM. Shares publicReplySentAt with the normal reply, so a
+    // comment gets at most ONE public reply in total, across retries and sweeps.
+    const postDmFailedReply = async (): Promise<void> => {
+      const pool = (automation.dmFailedReplyMessages ?? [])
+        .map((m) => m.trim())
+        .filter(Boolean);
+      if (
+        !automation.dmFailedReplyEnabled ||
+        pool.length === 0 ||
+        existingLog?.publicReplySentAt ||
+        existingLog?.publicReplyDeliveryUnconfirmed ||
+        !(await claimCommentDelivery(automation.id, commentId, "public"))
+      ) {
+        return;
+      }
+      try {
+        const chosen = pool[Math.floor(Math.random() * pool.length)];
+        const reply = renderMessageWithoutLink({
+          message: chosen,
+          commenterName,
+        });
+        await sendCommentReply({
+          context: accessToken,
+          commentId: commentId,
+          message: reply,
+          postId: mediaId,
+        });
+        await prisma.dmLog.update({
+          where: {
+            automationId_commentId: { automationId: automation.id, commentId },
+          },
+          data: { publicReplySentAt: new Date(), publicReplyError: null, publicReplyDeliveryUnconfirmed: false },
+        });
+      } catch (replyError) {
+        console.error(
+          "[DM Worker] DM-failed comment reply failed:",
+          formatError(replyError)
+        );
+        await prisma.dmLog
+          .update({
+            where: {
+              automationId_commentId: { automationId: automation.id, commentId },
+            },
+            data: { publicReplyError: formatError(classifySendError(replyError)), publicReplyDeliveryUnconfirmed: !isConfirmedSendRejection(replyError) },
+          })
+          .catch(() => {});
+      }
+    };
+
     // DM already sent on an earlier pass; only the public reply may still be
     // owed (e.g. it hit a rate limit). Don't re-send the DM.
     if (!needsDm) {
@@ -825,6 +890,19 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
         if (rateLimit?.reserved) await releaseDMSlot(instagramAccountId);
         await releaseWorkspaceDMReservation(automation.workspaceId, usage.periodStart);
       }
+
+      // Custom (motheroohq): Meta definitely refused the DM for this person, so
+      // post the "couldn't DM you" reply instead (once; no-op if not
+      // configured). Never when the DM may have been delivered: an error
+      // upstream classifies as unconfirmed does not qualify.
+      if (
+        !delivered &&
+        isRecipientRefusal(error) &&
+        isConfirmedSendRejection(sendError)
+      ) {
+        await postDmFailedReply();
+      }
+
       await prisma.dmLog.update({
         where: { automationId_commentId: { automationId: automation.id, commentId } },
         data: {

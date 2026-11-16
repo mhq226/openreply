@@ -262,6 +262,10 @@ async function sweepCampaign({
         (log.status === "FAILED" && hasLegacyUnconfirmedDelivery(log.errorMessage));
       const replyStopped = !automation.publicReplyEnabled ||
         log.publicReplySentAt || log.publicReplyDeliveryUnconfirmed;
+      // Custom (motheroohq): also handled once the comment has its one public
+      // reply (normal or "couldn't DM you"), or was skipped because another
+      // tool had already replied privately — never re-queue those.
+      if (log.publicReplySentAt || log.status === "SKIPPED_DEDUP") return true;
       return dmStopped && replyStopped;
     }).map((log) => log.commentId));
 

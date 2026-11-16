@@ -1861,3 +1861,88 @@ describe("DM Worker — public reply only after a delivered DM", () => {
     expect(sendCommentReply).toHaveBeenCalledTimes(1);
   });
 });
+
+// Custom (motheroohq): the "couldn't DM you" public reply.
+describe("DM Worker — public reply when the DM is refused", () => {
+  const withDmFailedReply = {
+    ...mockAutomation,
+    publicReplyEnabled: true,
+    publicReplyMessages: ["Sent you a DM!"],
+    dmFailedReplyEnabled: true,
+    dmFailedReplyMessages: ["Instagram won't let me DM you, {username} {link}"],
+  };
+  const refusal = () =>
+    new MetaApiError(551, undefined, undefined, "This person isn't available right now.");
+
+  beforeEach(() => {
+    mockPrisma.automation.findMany.mockResolvedValue([withDmFailedReply]);
+  });
+
+  it("posts the couldn't-DM-you reply once, with no link, when Meta definitely refuses", async () => {
+    const { sendCommentReply } = await import("@/lib/meta/client");
+    vi.mocked(sendCommentReply).mockResolvedValue({ id: "public-reply" });
+    mockSendPrivateReply.mockRejectedValue(refusal());
+
+    await expect(getProcessor()(createMockJob())).rejects.toThrow();
+
+    expect(sendCommentReply).toHaveBeenCalledTimes(1);
+    // The provider layer calls the Meta client as (token, commentId, message).
+    const message = vi.mocked(sendCommentReply).mock.calls[0][2] as string;
+    // {link} is removed and no tracked link is added. (A URL typed literally
+    // into the message is NOT removed — same as before this port.)
+    expect(message).toBe("Instagram won't let me DM you, commenter_user");
+    expect(mockPrisma.dmLog.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ publicReplySentAt: expect.any(Date) }),
+      })
+    );
+  });
+
+  it("posts nothing when delivery is unconfirmed (Meta code 1)", async () => {
+    const { sendCommentReply } = await import("@/lib/meta/client");
+    mockSendPrivateReply.mockRejectedValue(
+      new MetaApiError(1, undefined, undefined, "An unknown error has occurred.")
+    );
+
+    await expect(getProcessor()(createMockJob())).rejects.toThrow();
+
+    expect(sendCommentReply).not.toHaveBeenCalled();
+  });
+
+  it("posts nothing for an unrecognised error code that may have delivered", async () => {
+    const { sendCommentReply } = await import("@/lib/meta/client");
+    mockSendPrivateReply.mockRejectedValue(
+      new MetaApiError(9999, undefined, undefined, "Something new")
+    );
+
+    await expect(getProcessor()(createMockJob())).rejects.toThrow();
+
+    expect(sendCommentReply).not.toHaveBeenCalled();
+  });
+
+  it("does not post a second time on a retry after it was posted", async () => {
+    const { sendCommentReply } = await import("@/lib/meta/client");
+    mockSendPrivateReply.mockRejectedValue(refusal());
+    mockPrisma.dmLog.findUnique.mockResolvedValue({
+      status: "FAILED",
+      attempts: 1,
+      publicReplySentAt: new Date(),
+    });
+
+    await expect(getProcessor()(createMockJob())).rejects.toThrow();
+
+    expect(sendCommentReply).not.toHaveBeenCalled();
+  });
+
+  it("never posts it when the setting is off", async () => {
+    const { sendCommentReply } = await import("@/lib/meta/client");
+    mockPrisma.automation.findMany.mockResolvedValue([
+      { ...withDmFailedReply, dmFailedReplyEnabled: false },
+    ]);
+    mockSendPrivateReply.mockRejectedValue(refusal());
+
+    await expect(getProcessor()(createMockJob())).rejects.toThrow();
+
+    expect(sendCommentReply).not.toHaveBeenCalled();
+  });
+});
