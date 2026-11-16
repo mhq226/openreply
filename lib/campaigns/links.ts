@@ -14,6 +14,8 @@ type LinkFields = {
   primaryUrl?: string | null;
   secondaryUrl?: string | null;
   secondaryLabel?: string | null;
+  tertiaryUrl?: string | null;
+  tertiaryLabel?: string | null;
 };
 
 /**
@@ -24,6 +26,8 @@ export function buildInitialCampaignLinks({
   primaryUrl,
   secondaryUrl,
   secondaryLabel,
+  tertiaryUrl,
+  tertiaryLabel,
 }: LinkFields & { workspaceId: string }) {
   const links: {
     workspaceId: string;
@@ -48,6 +52,14 @@ export function buildInitialCampaignLinks({
       destinationUrl: secondaryUrl,
     });
   }
+  if (tertiaryUrl) {
+    links.push({
+      workspaceId,
+      slug: generateTrackedLinkSlug(),
+      label: tertiaryLabel?.trim() || DEFAULT_LINK_BUTTON_LABEL,
+      destinationUrl: tertiaryUrl,
+    });
+  }
 
   return links.map((link, position) => ({ ...link, position }));
 }
@@ -56,8 +68,8 @@ type StoredLink = { id: string; position: number };
 
 /**
  * Apply a campaign save to its tracked links. The first link is the primary
- * button, the second is the second button, and any after that are kept as
- * they are.
+ * button, the second and third are the second and third buttons, and any after
+ * that are kept as they are.
  *
  * The links are read once, before anything is written, and every change
  * targets a link by id. Reading them again after a write is what used to go
@@ -81,17 +93,22 @@ export async function syncCampaignLinks(
     primaryUrl,
     secondaryUrl,
     secondaryLabel,
+    tertiaryUrl,
+    tertiaryLabel,
   }: LinkFields & { workspaceId: string; automationId: string }
 ) {
   const primaryChanged = primaryUrl !== undefined && primaryUrl !== null;
   const secondaryChanged = secondaryUrl !== undefined && secondaryUrl !== null;
-  if (!primaryChanged && !secondaryChanged) return;
+  const tertiaryChanged = tertiaryUrl !== undefined && tertiaryUrl !== null;
+  if (!primaryChanged && !secondaryChanged && !tertiaryChanged) return;
 
-  const [primary, secondary, ...rest] = await tx.trackedLink.findMany({
+  const [primary, ...others] = await tx.trackedLink.findMany({
     where: { automationId },
     orderBy: TRACKED_LINK_ORDER,
-    select: { id: true, position: true },
+    select: { id: true, position: true, destinationUrl: true, label: true },
   });
+  const extras = others.slice(0, 2);
+  const rest = others.slice(2);
 
   let first: StoredLink | undefined = primary;
   if (primaryChanged) {
@@ -120,36 +137,70 @@ export async function syncCampaignLinks(
     }
   }
 
-  let second: StoredLink | undefined = secondary;
-  if (secondaryChanged) {
-    const label = secondaryLabel?.trim() || DEFAULT_LINK_BUTTON_LABEL;
-
-    if (secondaryUrl === "") {
-      if (secondary) {
-        await tx.trackedLink.delete({ where: { id: secondary.id } });
+  // The second and third buttons are reconciled together. For each slot a URL
+  // sets it, "" clears it, and null/undefined keeps what is stored. What
+  // remains is compacted in order (clearing the second lets the third move
+  // up), reusing existing rows by id so their click history is kept, and
+  // deleting only the rows no longer needed.
+  let kept: StoredLink[] = extras;
+  if (secondaryChanged || tertiaryChanged) {
+    type Slot = { destinationUrl: string; label: string };
+    const slot = (
+      changed: boolean,
+      url: string | null | undefined,
+      label: string | null | undefined,
+      existing: (typeof extras)[number] | undefined
+    ): Slot | null => {
+      if (!changed) {
+        return existing
+          ? {
+              destinationUrl: existing.destinationUrl,
+              label: existing.label || DEFAULT_LINK_BUTTON_LABEL,
+            }
+          : null;
       }
-      second = undefined;
-    } else if (secondary) {
-      await tx.trackedLink.update({
-        where: { id: secondary.id },
-        data: { destinationUrl: secondaryUrl, label },
-      });
-    } else {
-      second = await tx.trackedLink.create({
-        data: {
-          workspaceId,
-          automationId,
-          slug: generateTrackedLinkSlug(),
-          label,
-          destinationUrl: secondaryUrl,
-          position: first ? 1 : 0,
-        },
-        select: { id: true, position: true },
-      });
+      return url
+        ? { destinationUrl: url, label: label?.trim() || DEFAULT_LINK_BUTTON_LABEL }
+        : null;
+    };
+    const desired = [
+      slot(secondaryChanged, secondaryUrl, secondaryLabel, extras[0]),
+      slot(tertiaryChanged, tertiaryUrl, tertiaryLabel, extras[1]),
+    ].filter((d): d is Slot => d !== null);
+
+    kept = [];
+    for (let i = 0; i < 2; i++) {
+      const want = desired[i];
+      const have = extras[i];
+      if (want && have) {
+        if (
+          have.destinationUrl !== want.destinationUrl ||
+          have.label !== want.label
+        ) {
+          await tx.trackedLink.update({ where: { id: have.id }, data: want });
+        }
+        kept.push(have);
+      } else if (want) {
+        kept.push(
+          await tx.trackedLink.create({
+            data: {
+              workspaceId,
+              automationId,
+              slug: generateTrackedLinkSlug(),
+              ...want,
+              // Renumbered below; this only has to sort after what exists.
+              position: (first ? 1 : 0) + i,
+            },
+            select: { id: true, position: true },
+          })
+        );
+      } else if (have) {
+        await tx.trackedLink.delete({ where: { id: have.id } });
+      }
     }
   }
 
-  const ordered = [first, second, ...rest].filter(
+  const ordered = [first, ...kept, ...rest].filter(
     (link): link is StoredLink => link !== undefined
   );
   for (const [position, link] of ordered.entries()) {

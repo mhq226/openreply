@@ -37,6 +37,8 @@ interface CampaignPreviewProps {
   linkUrl?: string;
   hasSecondLink: boolean;
   secondLinkButtonLabel: string;
+  hasThirdLink?: boolean;
+  thirdLinkButtonLabel?: string;
   requireFollow: boolean;
   followPromptMessage: string;
   followPromptButtonLabel: string;
@@ -320,6 +322,8 @@ function DmScreen({
   linkButtonLabel,
   hasSecondLink,
   secondLinkButtonLabel,
+  hasThirdLink = false,
+  thirdLinkButtonLabel = "Open link",
   requireFollow,
   followPromptMessage,
   followPromptButtonLabel,
@@ -340,6 +344,8 @@ function DmScreen({
   linkUrl?: string;
   hasSecondLink: boolean;
   secondLinkButtonLabel: string;
+  hasThirdLink?: boolean;
+  thirdLinkButtonLabel?: string;
   requireFollow: boolean;
   followPromptMessage: string;
   followPromptButtonLabel: string;
@@ -440,6 +446,11 @@ function DmScreen({
                         {secondLinkButtonLabel || "Open link"}
                       </div>
                     )}
+                    {hasThirdLink && (
+                      <div className="mx-1.5 mb-1.5 rounded-xl bg-zinc-700 px-4 py-1.5 text-center text-sm font-medium text-white">
+                        {thirdLinkButtonLabel || "Open link"}
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -528,6 +539,8 @@ export default function CampaignPreview(props: CampaignPreviewProps) {
             linkButtonLabel={props.linkButtonLabel}
             hasSecondLink={props.hasSecondLink}
             secondLinkButtonLabel={props.secondLinkButtonLabel}
+            hasThirdLink={props.hasThirdLink}
+            thirdLinkButtonLabel={props.thirdLinkButtonLabel}
             requireFollow={props.requireFollow}
             followPromptMessage={props.followPromptMessage}
             followPromptButtonLabel={props.followPromptButtonLabel}
@@ -550,6 +563,8 @@ export default function CampaignPreview(props: CampaignPreviewProps) {
             linkButtonLabel={props.linkButtonLabel}
             hasSecondLink={props.hasSecondLink}
             secondLinkButtonLabel={props.secondLinkButtonLabel}
+            hasThirdLink={props.hasThirdLink}
+            thirdLinkButtonLabel={props.thirdLinkButtonLabel}
             requireFollow={props.requireFollow}
             followPromptMessage={props.followPromptMessage}
             followPromptButtonLabel={props.followPromptButtonLabel}

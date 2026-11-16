@@ -67,6 +67,13 @@ const createAutomationSchema = z
       .optional()
       .nullable(),
     secondaryButtonLabel: z.string().max(20).optional().nullable(),
+    // Custom (motheroohq): optional third tracked link / DM button. Meta's
+    // button template allows 3 buttons; the worker already sends up to 3.
+    tertiaryDestinationUrl: z
+      .union([z.string().url(), z.literal("")])
+      .optional()
+      .nullable(),
+    tertiaryButtonLabel: z.string().max(20).optional().nullable(),
     isActive: z.boolean().optional().default(true),
     wholeWordMatch: z.boolean().optional().default(true),
   })
@@ -129,6 +136,12 @@ const updateAutomationSchema = z.object({
     .optional()
     .nullable(),
   secondaryButtonLabel: z.string().max(20).optional().nullable(),
+  // Custom (motheroohq): same semantics for the optional third link / button.
+  tertiaryDestinationUrl: z
+    .union([z.string().url(), z.literal("")])
+    .optional()
+    .nullable(),
+  tertiaryButtonLabel: z.string().max(20).optional().nullable(),
 });
 
 export async function GET(request: NextRequest) {
@@ -356,6 +369,8 @@ export async function POST(request: NextRequest) {
     primaryUrl: parsed.data.trackedDestinationUrl,
     secondaryUrl: parsed.data.secondaryDestinationUrl,
     secondaryLabel: parsed.data.secondaryButtonLabel,
+    tertiaryUrl: parsed.data.tertiaryDestinationUrl,
+    tertiaryLabel: parsed.data.tertiaryButtonLabel,
   });
 
   const { pendingNextReel, matchAnyPost, matchAnyWord, openingDmEnabled } =
@@ -489,6 +504,8 @@ export async function PATCH(request: NextRequest) {
     trackedDestinationUrl,
     secondaryDestinationUrl,
     secondaryButtonLabel,
+    tertiaryDestinationUrl,
+    tertiaryButtonLabel,
     ...automationData
   } = parsed.data;
 
@@ -557,6 +574,8 @@ export async function PATCH(request: NextRequest) {
       primaryUrl: trackedDestinationUrl,
       secondaryUrl: secondaryDestinationUrl,
       secondaryLabel: secondaryButtonLabel,
+      tertiaryUrl: tertiaryDestinationUrl,
+      tertiaryLabel: tertiaryButtonLabel,
     });
 
     return campaign;

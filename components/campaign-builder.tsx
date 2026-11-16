@@ -177,6 +177,10 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
   const [secondLinkOpen, setSecondLinkOpen] = useState(false);
   const [secondaryDestinationUrl, setSecondaryDestinationUrl] = useState("");
   const [secondaryButtonLabel, setSecondaryButtonLabel] = useState("Open link");
+  // Custom (motheroohq): optional third link / DM button.
+  const [thirdLinkOpen, setThirdLinkOpen] = useState(false);
+  const [tertiaryDestinationUrl, setTertiaryDestinationUrl] = useState("");
+  const [tertiaryButtonLabel, setTertiaryButtonLabel] = useState("Open link");
   const [requireFollow, setRequireFollow] = useState(false);
   const [followPromptMessage, setFollowPromptMessage] = useState("");
   const [followPromptButtonLabel, setFollowPromptButtonLabel] =
@@ -285,6 +289,10 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
         setSecondaryDestinationUrl(secondLink?.destinationUrl ?? "");
         setSecondaryButtonLabel(secondLink?.label ?? "Open link");
         setSecondLinkOpen(Boolean(secondLink?.destinationUrl));
+        const thirdLink = c.trackedLinks?.[2];
+        setTertiaryDestinationUrl(thirdLink?.destinationUrl ?? "");
+        setTertiaryButtonLabel(thirdLink?.label ?? "Open link");
+        setThirdLinkOpen(Boolean(thirdLink?.destinationUrl));
         setRequireFollow(c.requireFollow ?? false);
         setFollowPromptMessage(c.followPromptMessage ?? "");
         setFollowPromptButtonLabel(
@@ -425,6 +433,8 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
       linkButtonLabel: linkButtonLabel.trim() || "Open link",
       secondaryDestinationUrl: secondaryDestinationUrl.trim() || "",
       secondaryButtonLabel: secondaryButtonLabel.trim() || "Open link",
+      tertiaryDestinationUrl: tertiaryDestinationUrl.trim() || "",
+      tertiaryButtonLabel: tertiaryButtonLabel.trim() || "Open link",
       requireFollow,
       followPromptMessage: requireFollow ? followPromptMessage.trim() : "",
       followPromptButtonLabel: requireFollow
@@ -920,6 +930,31 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
                       maxLength={20}
                       className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
                     />
+                    {thirdLinkOpen ? (
+                      <div className="space-y-2 border-t border-border pt-2">
+                        <input
+                          value={tertiaryDestinationUrl}
+                          onChange={(e) => setTertiaryDestinationUrl(e.target.value)}
+                          placeholder="https://yourlink.com/third"
+                          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
+                        />
+                        <input
+                          value={tertiaryButtonLabel}
+                          onChange={(e) => setTertiaryButtonLabel(e.target.value)}
+                          placeholder="Third button label"
+                          maxLength={20}
+                          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setThirdLinkOpen(true)}
+                        className="w-full rounded-lg border border-border py-2 text-sm text-muted hover:text-foreground"
+                      >
+                        + Add A Third Link
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <button
@@ -1020,6 +1055,12 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
               secondLinkOpen && Boolean(secondaryDestinationUrl.trim())
             }
             secondLinkButtonLabel={secondaryButtonLabel || "Open link"}
+            hasThirdLink={
+              secondLinkOpen &&
+              thirdLinkOpen &&
+              Boolean(tertiaryDestinationUrl.trim())
+            }
+            thirdLinkButtonLabel={tertiaryButtonLabel || "Open link"}
             requireFollow={requireFollow}
             followPromptMessage={followPromptMessage}
             followPromptButtonLabel={followPromptButtonLabel || "i'm following"}

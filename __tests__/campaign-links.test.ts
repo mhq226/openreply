@@ -43,7 +43,11 @@ function fakeTx() {
               a.createdAt.getTime() - b.createdAt.getTime() ||
               a.id.localeCompare(b.id)
           )
-          .map(pick);
+          .map((row) => ({
+            ...pick(row),
+            destinationUrl: row.destinationUrl,
+            label: row.label,
+          }));
       },
       create: async ({ data }: { data: Omit<Row, "id" | "createdAt"> }) => {
         ops.push("create");
@@ -88,6 +92,8 @@ const primaryLink = () =>
   link({ id: "link_a", label: "Primary campaign link", destinationUrl: PRIMARY, position: 0 });
 const secondLink = () =>
   link({ id: "link_b", label: "Read the guide", destinationUrl: SECOND, position: 1 });
+const thirdLink = () =>
+  link({ id: "link_c", label: "Shop", destinationUrl: THIRD, position: 2 });
 
 // The campaign's links in button order, as every reader now sees them.
 function buttons() {
@@ -105,6 +111,8 @@ function save(fields: {
   primaryUrl?: string | null;
   secondaryUrl?: string | null;
   secondaryLabel?: string | null;
+  tertiaryUrl?: string | null;
+  tertiaryLabel?: string | null;
 }) {
   return syncCampaignLinks(fakeTx(), {
     workspaceId: "workspace_123",
@@ -258,7 +266,121 @@ describe("syncCampaignLinks", () => {
   });
 });
 
+describe("syncCampaignLinks — third button", () => {
+  it("adds a third link after the second", async () => {
+    rows = [primaryLink(), secondLink()];
+
+    await save({ tertiaryUrl: THIRD, tertiaryLabel: "Shop" });
+
+    expect(buttons()).toEqual([
+      { position: 0, label: "Primary campaign link", destinationUrl: PRIMARY },
+      { position: 1, label: "Read the guide", destinationUrl: SECOND },
+      { position: 2, label: "Shop", destinationUrl: THIRD },
+    ]);
+  });
+
+  it("creates all three links in button order on a campaign that had none", async () => {
+    await save({
+      primaryUrl: PRIMARY,
+      secondaryUrl: SECOND,
+      secondaryLabel: "Read the guide",
+      tertiaryUrl: THIRD,
+      tertiaryLabel: "Shop",
+    });
+
+    expect(buttons()).toEqual([
+      { position: 0, label: "Primary campaign link", destinationUrl: PRIMARY },
+      { position: 1, label: "Read the guide", destinationUrl: SECOND },
+      { position: 2, label: "Shop", destinationUrl: THIRD },
+    ]);
+  });
+
+  it("keeps each URL on its own button when a three-link campaign is saved unchanged", async () => {
+    rows = [primaryLink(), secondLink(), thirdLink()];
+    const fields = {
+      primaryUrl: PRIMARY,
+      secondaryUrl: SECOND,
+      secondaryLabel: "Read the guide",
+      tertiaryUrl: THIRD,
+      tertiaryLabel: "Shop",
+    };
+
+    await save(fields);
+    await save(fields);
+
+    expect(buttons()).toEqual([
+      { position: 0, label: "Primary campaign link", destinationUrl: PRIMARY },
+      { position: 1, label: "Read the guide", destinationUrl: SECOND },
+      { position: 2, label: "Shop", destinationUrl: THIRD },
+    ]);
+    // Only the primary URL write; unchanged second and third rows are left alone.
+    expect(ops.filter((op) => op !== "read")).toEqual([
+      "update:destinationUrl",
+      "update:destinationUrl",
+    ]);
+  });
+
+  it("changes the third button's title in place, keeping its row", async () => {
+    rows = [primaryLink(), secondLink(), thirdLink()];
+
+    await save({ tertiaryUrl: THIRD, tertiaryLabel: "Buy now" });
+
+    expect(rows.find((r) => r.id === "link_c")?.label).toBe("Buy now");
+    expect(buttons()[2]).toEqual({ position: 2, label: "Buy now", destinationUrl: THIRD });
+  });
+
+  it("removes the third link and keeps the first two", async () => {
+    rows = [primaryLink(), secondLink(), thirdLink()];
+
+    await save({ tertiaryUrl: "" });
+
+    expect(buttons()).toEqual([
+      { position: 0, label: "Primary campaign link", destinationUrl: PRIMARY },
+      { position: 1, label: "Read the guide", destinationUrl: SECOND },
+    ]);
+  });
+
+  it("moves the third link up when the second is cleared, reusing its row", async () => {
+    rows = [primaryLink(), secondLink(), thirdLink()];
+
+    await save({ secondaryUrl: "", tertiaryUrl: THIRD, tertiaryLabel: "Shop" });
+
+    expect(buttons()).toEqual([
+      { position: 0, label: "Primary campaign link", destinationUrl: PRIMARY },
+      { position: 1, label: "Shop", destinationUrl: THIRD },
+    ]);
+    // The second row now carries the third button, so no row is created.
+    expect(ops).not.toContain("create");
+    expect(rows.map((r) => r.id).sort()).toEqual(["link_a", "link_b"]);
+  });
+
+  it("uses the default title for a third button left blank", async () => {
+    rows = [primaryLink(), secondLink()];
+
+    await save({ tertiaryUrl: THIRD, tertiaryLabel: "  " });
+
+    expect(buttons()[2]).toEqual({ position: 2, label: "Open link", destinationUrl: THIRD });
+  });
+});
+
 describe("buildInitialCampaignLinks", () => {
+  it("adds a third link at position 2", () => {
+    const links = buildInitialCampaignLinks({
+      workspaceId: "workspace_123",
+      primaryUrl: PRIMARY,
+      secondaryUrl: SECOND,
+      secondaryLabel: "Read the guide",
+      tertiaryUrl: THIRD,
+      tertiaryLabel: "Shop",
+    });
+
+    expect(links.map(({ label, destinationUrl, position }) => ({ label, destinationUrl, position }))).toEqual([
+      { label: "Primary campaign link", destinationUrl: PRIMARY, position: 0 },
+      { label: "Read the guide", destinationUrl: SECOND, position: 1 },
+      { label: "Shop", destinationUrl: THIRD, position: 2 },
+    ]);
+  });
+
   it("numbers the links in button order", () => {
     const links = buildInitialCampaignLinks({
       workspaceId: "workspace_123",
