@@ -51,6 +51,8 @@ interface LoadedCampaign {
   publicReplyEnabled: boolean;
   publicReplyMessage: string | null;
   publicReplyMessages: string[];
+  dmFailedReplyEnabled?: boolean;
+  dmFailedReplyMessages?: string[];
   isActive: boolean;
   instagramAccountId: string;
   trackedLinks?: { destinationUrl: string; label?: string | null }[];
@@ -161,6 +163,9 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
 
   const [publicReplyEnabled, setPublicReplyEnabled] = useState(false);
   const [publicReplyMessages, setPublicReplyMessages] = useState<string[]>([""]);
+  // Custom (motheroohq): reply used only when the DM can't be delivered.
+  const [dmFailedReplyEnabled, setDmFailedReplyEnabled] = useState(false);
+  const [dmFailedReplyMessages, setDmFailedReplyMessages] = useState<string[]>([""]);
 
   const [openingDmEnabled, setOpeningDmEnabled] = useState(false);
   const [openingDmMessage, setOpeningDmMessage] = useState("");
@@ -270,6 +275,10 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
             : c.publicReplyMessage
               ? [c.publicReplyMessage]
               : [""]
+        );
+        setDmFailedReplyEnabled(c.dmFailedReplyEnabled ?? false);
+        setDmFailedReplyMessages(
+          c.dmFailedReplyMessages?.length ? c.dmFailedReplyMessages : [""]
         );
         setOpeningDmEnabled(c.openingDmEnabled);
         setOpeningDmMessage(c.openingDmMessage ?? "");
@@ -422,6 +431,10 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
       publicReplyEnabled,
       publicReplyMessages: publicReplyEnabled
         ? publicReplyMessages.map((m) => m.trim()).filter(Boolean)
+        : [],
+      dmFailedReplyEnabled,
+      dmFailedReplyMessages: dmFailedReplyEnabled
+        ? dmFailedReplyMessages.map((m) => m.trim()).filter(Boolean)
         : [],
       trackedDestinationUrl: trackedDestinationUrl.trim() || "",
       linkButtonLabel: linkButtonLabel.trim() || "Open link",
@@ -803,6 +816,64 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
               <p className="text-xs text-muted">
                 One is picked at random each time, so replies don&apos;t look
                 identical.
+              </p>
+            </div>
+          )}
+          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
+            <span className="text-sm text-foreground">
+              if the DM can&apos;t be delivered, reply to their comment instead
+            </span>
+            <Toggle
+              on={dmFailedReplyEnabled}
+              onToggle={() => setDmFailedReplyEnabled(!dmFailedReplyEnabled)}
+            />
+          </div>
+          {dmFailedReplyEnabled && (
+            <div className="space-y-2">
+              {dmFailedReplyMessages.map((msg, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <input
+                    value={msg}
+                    onChange={(e) =>
+                      setDmFailedReplyMessages((prev) =>
+                        prev.map((m, idx) => (idx === i ? e.target.value : m))
+                      )
+                    }
+                    placeholder="Instagram won't let me DM you 🙈 Send me the keyword in DMs and I'll send it over!"
+                    maxLength={1000}
+                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
+                  />
+                  {dmFailedReplyMessages.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDmFailedReplyMessages((prev) =>
+                          prev.filter((_, idx) => idx !== i)
+                        )
+                      }
+                      className="shrink-0 px-2 text-muted hover:text-error"
+                      aria-label="Remove reply"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+              {dmFailedReplyMessages.length < 10 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDmFailedReplyMessages((prev) => [...prev, ""])
+                  }
+                  className="text-xs font-medium text-accent hover:underline"
+                >
+                  + Add another reply
+                </button>
+              )}
+              <p className="text-xs text-muted">
+                Posted only when Instagram refuses the DM (for example their
+                message settings). Never in addition to the normal reply: each
+                comment gets at most one reply. Links are removed.
               </p>
             </div>
           )}

@@ -219,13 +219,20 @@ async function sweepCampaign(
     // enough — the reply still has to land); otherwise a SENT DM is enough. This
     // is what lets a comment whose DM sent but whose public reply failed come
     // back and retry the reply.
+    // Custom (motheroohq): also "handled" when the comment already got its one
+    // public reply (normal or "couldn't DM you") or was skipped because another
+    // tool had already replied — never re-queue those.
     const handled = await prisma.dmLog.findMany({
       where: {
         automationId: automation.id,
         commentId: { in: needsAction.map((c) => c.id) },
-        ...(automation.publicReplyEnabled
-          ? { publicReplySentAt: { not: null } }
-          : { status: "SENT" }),
+        OR: [
+          automation.publicReplyEnabled
+            ? { publicReplySentAt: { not: null } }
+            : { status: "SENT" },
+          { publicReplySentAt: { not: null } },
+          { status: "SKIPPED_DEDUP" },
+        ],
       },
       select: { commentId: true },
     });
