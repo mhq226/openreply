@@ -58,6 +58,13 @@ const createAutomationSchema = z
       .optional()
       .nullable(),
     secondaryButtonLabel: z.string().max(20).optional().nullable(),
+    // Custom (motheroohq): optional third tracked link / DM button. Meta's
+    // button template allows 3 buttons; the worker already sends up to 3.
+    tertiaryDestinationUrl: z
+      .union([z.string().url(), z.literal("")])
+      .optional()
+      .nullable(),
+    tertiaryButtonLabel: z.string().max(20).optional().nullable(),
     isActive: z.boolean().optional().default(true),
     wholeWordMatch: z.boolean().optional().default(true),
   })
@@ -119,6 +126,12 @@ const updateAutomationSchema = z.object({
     .optional()
     .nullable(),
   secondaryButtonLabel: z.string().max(20).optional().nullable(),
+  // Custom (motheroohq): same semantics for the optional third link / button.
+  tertiaryDestinationUrl: z
+    .union([z.string().url(), z.literal("")])
+    .optional()
+    .nullable(),
+  tertiaryButtonLabel: z.string().max(20).optional().nullable(),
 });
 
 export async function GET(request: NextRequest) {
@@ -341,8 +354,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { trackedDestinationUrl, secondaryDestinationUrl, secondaryButtonLabel } =
-    parsed.data;
+  const {
+    trackedDestinationUrl,
+    secondaryDestinationUrl,
+    secondaryButtonLabel,
+    tertiaryDestinationUrl,
+    tertiaryButtonLabel,
+  } = parsed.data;
 
   // The primary link's button title comes from `linkButtonLabel`; the second
   // link stores its own button title in the tracked link's `label` field.
@@ -351,6 +369,7 @@ export async function POST(request: NextRequest) {
     slug: string;
     label: string;
     destinationUrl: string;
+    createdAt?: Date;
   }[] = [];
   if (trackedDestinationUrl) {
     linkCreates.push({
@@ -368,6 +387,20 @@ export async function POST(request: NextRequest) {
       destinationUrl: secondaryDestinationUrl,
     });
   }
+  if (tertiaryDestinationUrl) {
+    linkCreates.push({
+      workspaceId,
+      slug: generateTrackedLinkSlug(),
+      label: tertiaryButtonLabel?.trim() || "Open link",
+      destinationUrl: tertiaryDestinationUrl,
+    });
+  }
+  // Custom (motheroohq): links are positional (ordered by createdAt), so give
+  // each one a distinct timestamp instead of relying on equal now() values.
+  const linkBaseTime = Date.now();
+  linkCreates.forEach((link, index) => {
+    link.createdAt = new Date(linkBaseTime + index);
+  });
 
   const { pendingNextReel, matchAnyPost, matchAnyWord, openingDmEnabled } =
     parsed.data;
@@ -500,6 +533,8 @@ export async function PATCH(request: NextRequest) {
     trackedDestinationUrl,
     secondaryDestinationUrl,
     secondaryButtonLabel,
+    tertiaryDestinationUrl,
+    tertiaryButtonLabel,
     ...automationData
   } = parsed.data;
 
@@ -571,36 +606,70 @@ export async function PATCH(request: NextRequest) {
     }
   }
 
-  // Update, create, or clear the campaign's second tracked link. It is always
-  // the link at index [1] (ordered by createdAt), and its `label` holds the
-  // second button's title.
-  if (secondaryDestinationUrl !== undefined && secondaryDestinationUrl !== null) {
+  // Custom (motheroohq): reconcile the second and third tracked links together.
+  // They are the links at index [1] and [2] (ordered by createdAt); each one's
+  // `label` holds its button title. `undefined`/`null` leaves that slot as it
+  // is, "" clears it. Remaining links are compacted in order (a cleared second
+  // link lets the third move up), updating existing rows in place so their
+  // click history is kept, and deleting only the rows no longer needed.
+  const secondaryProvided =
+    secondaryDestinationUrl !== undefined && secondaryDestinationUrl !== null;
+  const tertiaryProvided =
+    tertiaryDestinationUrl !== undefined && tertiaryDestinationUrl !== null;
+  if (secondaryProvided || tertiaryProvided) {
     const links = await prisma.trackedLink.findMany({
       where: { automationId },
       orderBy: { createdAt: "asc" },
     });
-    const secondaryLink = links[1];
-    const secondaryLabel = secondaryButtonLabel?.trim() || "Open link";
-
-    if (secondaryDestinationUrl === "") {
-      if (secondaryLink) {
-        await prisma.trackedLink.delete({ where: { id: secondaryLink.id } });
+    const extras = links.slice(1, 3);
+    const slot = (
+      provided: boolean,
+      url: string | null | undefined,
+      label: string | null | undefined,
+      existing: (typeof links)[number] | undefined
+    ): { destinationUrl: string; label: string } | null => {
+      if (!provided) {
+        return existing
+          ? {
+              destinationUrl: existing.destinationUrl,
+              label: existing.label || "Open link",
+            }
+          : null;
       }
-    } else if (secondaryLink) {
-      await prisma.trackedLink.update({
-        where: { id: secondaryLink.id },
-        data: { destinationUrl: secondaryDestinationUrl, label: secondaryLabel },
-      });
-    } else {
-      await prisma.trackedLink.create({
-        data: {
-          workspaceId,
-          automationId,
-          slug: generateTrackedLinkSlug(),
-          label: secondaryLabel,
-          destinationUrl: secondaryDestinationUrl,
-        },
-      });
+      return url ? { destinationUrl: url, label: label?.trim() || "Open link" } : null;
+    };
+    const desired = [
+      slot(secondaryProvided, secondaryDestinationUrl, secondaryButtonLabel, extras[0]),
+      slot(tertiaryProvided, tertiaryDestinationUrl, tertiaryButtonLabel, extras[1]),
+    ].filter((d): d is { destinationUrl: string; label: string } => d !== null);
+
+    // Create new rows strictly after every existing link so order holds.
+    const lastTime = links.length
+      ? links[links.length - 1].createdAt.getTime()
+      : Date.now();
+    let created = 0;
+    for (let i = 0; i < 2; i++) {
+      const want = desired[i];
+      const have = extras[i];
+      if (want && have) {
+        await prisma.trackedLink.update({
+          where: { id: have.id },
+          data: want,
+        });
+      } else if (want) {
+        created += 1;
+        await prisma.trackedLink.create({
+          data: {
+            workspaceId,
+            automationId,
+            slug: generateTrackedLinkSlug(),
+            ...want,
+            createdAt: new Date(Math.max(lastTime, Date.now()) + created),
+          },
+        });
+      } else if (have) {
+        await prisma.trackedLink.delete({ where: { id: have.id } });
+      }
     }
   }
 

@@ -150,6 +150,8 @@ export default function CampaignDetailPage() {
         : [];
   const hasLink = Boolean(campaign.trackedLinks?.[0]?.destinationUrl);
   const hasSecondLink = Boolean(campaign.trackedLinks?.[1]?.destinationUrl);
+  // Custom (motheroohq): optional third link / DM button.
+  const hasThirdLink = Boolean(campaign.trackedLinks?.[2]?.destinationUrl);
 
   const trigger = campaign.matchAnyPost
     ? "Any post or reel"
@@ -257,6 +259,11 @@ export default function CampaignDetailPage() {
               {campaign.trackedLinks?.[1]?.label || "Open link"}
             </FieldBox>
           )}
+          {hasThirdLink && (
+            <FieldBox>
+              {campaign.trackedLinks?.[2]?.label || "Open link"}
+            </FieldBox>
+          )}
         </Summary>
 
         {hasLink && (
@@ -362,6 +369,10 @@ export default function CampaignDetailPage() {
             hasSecondLink={hasSecondLink}
             secondLinkButtonLabel={
               campaign.trackedLinks?.[1]?.label ?? "Open link"
+            }
+            hasThirdLink={hasThirdLink}
+            thirdLinkButtonLabel={
+              campaign.trackedLinks?.[2]?.label ?? "Open link"
             }
             requireFollow={campaign.requireFollow}
             followPromptMessage={campaign.followPromptMessage ?? ""}
