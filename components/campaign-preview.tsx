@@ -261,9 +261,11 @@ function CommentsScreen({
     <div className="flex h-full flex-col text-white">
       <StatusBar />
       <div className="h-20 bg-zinc-800/70" />
-      <div className="flex flex-1 flex-col rounded-t-2xl bg-[#0b0b0b] px-4 pt-3">
+      <div className="flex min-h-0 flex-1 flex-col rounded-t-2xl bg-[#0b0b0b] px-4 pt-3">
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-zinc-600" />
         <p className="text-center text-sm font-semibold">{t("Comments")}</p>
+
+        <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2 [scrollbar-width:thin] [scrollbar-color:#52525b_transparent]">
 
         <div className="mt-5 flex gap-3">
           <Avatar url={null} size={32} />
@@ -286,14 +288,16 @@ function CommentsScreen({
                 <span className="font-semibold">{username}</span>{" "}
                 <span className="text-zinc-500">{t("Now")}</span>
               </p>
-              <p className="text-sm">{publicReplyMessage || t("Sent you a DM! 📩")}</p>
+              <p className="whitespace-pre-wrap break-words text-sm">{publicReplyMessage || t("Sent you a DM! 📩")}</p>
               <p className="mt-0.5 text-xs text-zinc-500">{t("Reply")}</p>
             </div>
             <span className="mt-1">{Ico.heart("h-3.5 w-3.5 text-zinc-500")}</span>
           </div>
         )}
 
-        <div className="mt-auto">
+        </div>
+
+        <div className="mt-auto shrink-0">
           <div className="flex items-center justify-between px-1 pb-2 text-lg">
             {reactions.map((r) => (
               <span key={r}>{r}</span>
@@ -369,7 +373,7 @@ function DmScreen({
         </span>
       </div>
 
-      <div className="flex-1 space-y-3 px-3 py-4">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4 [scrollbar-width:thin] [scrollbar-color:#52525b_transparent]">
         {inboundMessage !== undefined && (
           <div className="flex justify-end">
             <div className="max-w-[80%] rounded-2xl rounded-br-md bg-accent px-3 py-2 text-sm">
@@ -382,7 +386,7 @@ function DmScreen({
             <div className="flex items-end gap-2">
               <Avatar url={avatarUrl} size={24} />
               <div className="max-w-[80%] overflow-hidden rounded-2xl rounded-bl-md bg-zinc-800">
-                <p className="whitespace-pre-wrap px-3 py-2 text-sm">{openingDmMessage || t("Your opening message…")}</p>
+                <p className="whitespace-pre-wrap break-words px-3 py-2 text-sm">{openingDmMessage || t("Your opening message…")}</p>
                 <div className="mx-1.5 mb-1.5 rounded-xl bg-zinc-700 px-4 py-1.5 text-center text-sm font-medium text-white">
                   {openingDmButtonLabel || t("Button label")}
                 </div>
@@ -400,7 +404,7 @@ function DmScreen({
             <div className="flex items-end gap-2">
               <Avatar url={avatarUrl} size={24} />
               <div className="max-w-[80%] overflow-hidden rounded-2xl rounded-bl-md bg-zinc-800">
-                <p className="whitespace-pre-wrap px-3 py-2 text-sm">
+                <p className="whitespace-pre-wrap break-words px-3 py-2 text-sm">
                   {followPromptMessage ||
                     "quick favor before i send your link. i don't make any money from this, it's free. if you want to support me, just don't unfollow after, and star the repo on github if it helps you. tap the button once you're following and i'll send it over"}
                 </p>
@@ -428,7 +432,7 @@ function DmScreen({
               <Avatar url={avatarUrl} size={24} />
               <div className="max-w-[80%] overflow-hidden rounded-2xl rounded-bl-md bg-zinc-800">
                 {(!showCard || bodyText) && (
-                  <p className="whitespace-pre-wrap px-3 py-2 text-sm">
+                  <p className="whitespace-pre-wrap break-words px-3 py-2 text-sm">
                     {!revealMessage
                       ? t("Write a message")
                       : showCard
@@ -467,7 +471,7 @@ function DmScreen({
             <div className="flex items-end gap-2">
               <Avatar url={avatarUrl} size={24} />
               <div className="max-w-[80%] rounded-2xl rounded-bl-md bg-zinc-800 px-3 py-2">
-                <p className="whitespace-pre-wrap text-sm">
+                <p className="whitespace-pre-wrap break-words text-sm">
                   {followUpMessage.trim()
                     ? followUpMessage.replace(/\{username\}/g, SAMPLE_USER)
                     : t("Btw just wanted to say thanks for following me, I appreciate the support 🙌")}
@@ -478,7 +482,7 @@ function DmScreen({
         )}
       </div>
 
-      <div className="flex items-center gap-2 px-3 py-3">
+      <div className="flex shrink-0 items-center gap-2 px-3 py-3">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-white">
           {Ico.camera("h-4 w-4")}
         </span>

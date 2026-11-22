@@ -792,7 +792,8 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
             <div className="space-y-2">
               {publicReplyMessages.map((msg, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <input
+                  <textarea
+                    rows={1}
                     value={msg}
                     onChange={(e) =>
                       setPublicReplyMessages((prev) =>
@@ -801,7 +802,7 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
                     }
                     placeholder={t("Sent you a DM! 📩")}
                     maxLength={1000}
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
+                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y [field-sizing:content] min-h-[2.5rem] max-h-[50vh]"
                   />
                   {publicReplyMessages.length > 1 && (
                     <button
@@ -848,7 +849,8 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
             <div className="space-y-2">
               {dmFailedReplyMessages.map((msg, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <input
+                  <textarea
+                    rows={1}
                     value={msg}
                     onChange={(e) =>
                       setDmFailedReplyMessages((prev) =>
@@ -857,7 +859,7 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
                     }
                     placeholder="Instagram won't let me DM you 🙈 Send me the keyword in DMs and I'll send it over!"
                     maxLength={1000}
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
+                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y [field-sizing:content] min-h-[2.5rem] max-h-[50vh]"
                   />
                   {dmFailedReplyMessages.length > 1 && (
                     <button
@@ -911,7 +913,7 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
                   onChange={(e) => setOpeningDmMessage(e.target.value)}
                   placeholder={t("Hey there! I'm so happy you're here 😊")}
                   rows={3}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-none"
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y [field-sizing:content] min-h-[5.5rem] max-h-[70vh]"
                   maxLength={1000}
                 />
                 <input
@@ -941,7 +943,7 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
                   onChange={(e) => setFollowPromptMessage(e.target.value)}
                   placeholder={t("quick favor before i send your link. i don't make any money from this, it's free. if you want to support me, just don't unfollow after, and star the repo on github if it helps you. tap the button once you're following and i'll send it over")}
                   rows={3}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-none"
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y [field-sizing:content] min-h-[5.5rem] max-h-[70vh]"
                   maxLength={1000}
                 />
                 <input
@@ -967,7 +969,7 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
               onChange={(e) => setDmMessage(e.target.value)}
               placeholder={t("Write a message")}
               rows={3}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-none"
+              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y [field-sizing:content] min-h-[5.5rem] max-h-[70vh]"
               maxLength={1000}
             />
             {linkOpen ? (
@@ -1067,7 +1069,7 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
                   onChange={(e) => setFollowUpMessage(e.target.value)}
                   placeholder={t("Btw just wanted to say thanks for following me, I appreciate the support 🙌")}
                   rows={3}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-none"
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y [field-sizing:content] min-h-[5.5rem] max-h-[70vh]"
                   maxLength={1000}
                 />
                 <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
