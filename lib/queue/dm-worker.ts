@@ -1327,7 +1327,7 @@ async function processMessage(job: Job<ProcessMessageJob>): Promise<void> {
       existingLog?.status === "SKIPPED_PLAN_LIMIT" ||
       existingLog?.dmDeliveryUnconfirmed
     ) {
-      continue;
+      return;
     }
 
     const logBase = {
@@ -1434,7 +1434,7 @@ async function processMessage(job: Job<ProcessMessageJob>): Promise<void> {
           errorMessage: `Monthly DM limit reached (${usage.limit})`,
         },
       });
-      continue;
+      return;
     }
 
     try {
@@ -1502,6 +1502,9 @@ async function processMessage(job: Job<ProcessMessageJob>): Promise<void> {
           errorMessage: null,
         },
       });
+      // One inbound DM gets exactly one reply: the oldest matching campaign
+      // (automations are ordered by createdAt) answers and the rest stay quiet.
+      return;
     } catch (error) {
       await releaseWorkspaceDMReservation(
         automation.workspaceId,

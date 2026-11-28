@@ -1084,6 +1084,19 @@ describe("DM Worker — DM keyword trigger", () => {
     expect(mockReserveWorkspaceDMSend).not.toHaveBeenCalled();
   });
 
+  it("should send one reply when several campaigns match the same DM", async () => {
+    mockPrisma.automation.findMany.mockResolvedValue([
+      dmTriggerAutomation,
+      { ...dmTriggerAutomation, id: "auto_second" },
+    ]);
+
+    const processor = getProcessor();
+    await processor(createMockMessageJob());
+
+    expect(mockSendDirectMessage).toHaveBeenCalledTimes(1);
+    expect(mockReserveWorkspaceDMSend).toHaveBeenCalledTimes(1);
+  });
+
   it("should send the link as buttons when the campaign has tracked links", async () => {
     mockPrisma.automation.findMany.mockResolvedValue([
       {
