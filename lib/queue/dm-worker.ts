@@ -1057,6 +1057,20 @@ async function processPostback(job: Job<ProcessPostbackJob>): Promise<void> {
       existingReveal?.dmDeliveryUnconfirmed
     )
       return;
+
+    // A DM keyword trigger also delivers the reveal, but logs it under
+    // "dm:<messageId>" rather than "reveal:<userId>". Reading that reply
+    // schedules this same fallback, which must not send the reveal again.
+    const dmTriggerReply = await prisma.dmLog.findFirst({
+      where: {
+        automationId: automation.id,
+        commenterId: userId,
+        commentId: { startsWith: "dm:" },
+        OR: [{ status: "SENT" }, { dmDeliveryUnconfirmed: true }],
+      },
+      select: { id: true },
+    });
+    if (dmTriggerReply) return;
   }
 
   let accessToken: InstagramContext;
